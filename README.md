@@ -63,7 +63,7 @@ doc-anchor list .
 
 ### Fix moved files
 
-When a missing path has exactly one matching filename elsewhere in the repository, or differs only in letter case, doc-anchor can rewrite the reference. `fix` only previews changes unless you pass `--write`. Ambiguous matches are left unchanged.
+doc-anchor uses local Git history to find renamed files and directories, even when the filename changed. It follows successive renames in the latest 1,000 commits and includes staged renames. If Git history does not identify a destination, it falls back to a unique matching filename elsewhere in the repository or a letter-case correction. `fix` only previews changes unless you pass `--write`. Ambiguous matches are left unchanged. In directories without Git, or when Git is unavailable, the filename-based fallback still works.
 
 ```console
 $ doc-anchor fix examples/demo
@@ -292,6 +292,8 @@ jobs:
 ## Related projects
 
 Other projects address parts of this problem, including [sunnydachs/doc-drift](https://github.com/sunnydachs/doc-drift), which compares documented Python examples with code, and [mgkvibez/doc-drift](https://github.com/mgkvibez/doc-drift), which checks documented environment variables and CLI flags. doc-anchor is an independent, freshly written implementation combining general reference checks with approval-based change tracking.
+
+See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## Contributing
 

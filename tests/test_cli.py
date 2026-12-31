@@ -272,4 +272,4 @@ class CliTests(ProjectCase):
         self.assertIn("DA010", p.stdout)
         p = subprocess.run([sys.executable, "-m", "doc_anchor", "--version"], env=env, text=True, capture_output=True)
         self.assertEqual(p.returncode, 0)
-        self.assertIn("0.1.0", p.stdout)
+        self.assertIn("0.2.0", p.stdout)

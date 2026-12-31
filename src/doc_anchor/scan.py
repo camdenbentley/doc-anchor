@@ -12,6 +12,7 @@ from pathlib import PurePosixPath
 from typing import Dict, List, Optional, Sequence, Tuple
 from urllib.parse import unquote
 
+from .history import history
 from .markdown import Document, Segment, is_command
 from .pycli import check_python, index as index_python
 from .project import (
@@ -307,14 +308,38 @@ class Scanner:
         severity: str = "",
         link: bool = False,
         allow_fix: bool = True,
+        alternatives: Sequence[str] = (),
     ) -> None:
         normalized = normalize(base, target)
         corrected = self.p.exact_case(normalized) if normalized else None
         suggestions = [corrected] if corrected else self.p.similar_paths(target)
         edit = None
         unique = None
+        historical: List[str] = []
+        split_history = False
+        if not corrected:
+            h = history(self.p)
+            for candidate_base in dict.fromkeys([base, *alternatives]):
+                candidate_path = normalize(candidate_base, target)
+                renamed = h.renamed(candidate_path)
+                if renamed is not None and renamed not in historical:
+                    historical.append(renamed)
+                if candidate_path:
+                    latest = next((ch for ch in h.changes
+                                   if candidate_path in ch.files or candidate_path in ch.directories), None)
+                    if latest and candidate_path not in latest.files:
+                        choices = latest.directories[candidate_path]
+                        if len(choices) != 1 or None in choices:
+                            split_history = True
         if corrected:
             unique = corrected
+        elif historical:
+            suggestions = historical + [p for p in suggestions if p not in historical]
+            suggestions = suggestions[:3]
+            if len(historical) == 1:
+                unique = historical[0]
+        elif split_history:
+            unique = None
         else:
             moved = self.p.moved_candidates(target)
             if len(moved) == 1:
@@ -582,6 +607,7 @@ class Scanner:
                 "DA003", line, path, base, literal=path,
                 col=seg.col if seg.col >= 0 else None,
                 severity=severity, allow_fix=True,
+                alternatives=bases,
             )
             return
 
