@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "doc-anchor"
+version = "0.1.0"
+description = "Offline checks for stale documentation and AI agent instructions, with approval locks for source changes."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Camden Bentley" }]
+requires-python = ">=3.9"
+keywords = ["documentation", "agents", "markdown", "llm", "developer-tools", "ci"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.13",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/camdenbentley/doc-anchor"
+Issues = "https://github.com/camdenbentley/doc-anchor/issues"
+
+[project.scripts]
+doc-anchor = "doc_anchor.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
