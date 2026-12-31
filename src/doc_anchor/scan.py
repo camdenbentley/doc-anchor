@@ -13,6 +13,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from urllib.parse import unquote
 
 from .markdown import Document, Segment, is_command
+from .pycli import check_python, index as index_python
 from .project import (
     DOC_EXTS, KNOWN_NAMES, TEXT_EXTS, DocAnchorError, Project,
     is_private_env, make_matches, matches, normalize,
@@ -27,6 +28,7 @@ RULES: Dict[str, Tuple[str, str]] = {
     "DA006": ("error", "Invalid source line reference"),
     "DA007": ("error", "Environment variable not found in project files"),
     "DA008": ("warning", "Reference differs in letter case from the actual path"),
+    "DA009": ("error", "Unknown option for a documented Python command"),
     "DA010": ("error", "Referenced source changed since the documentation was approved"),
     "DA011": ("warning", "New documentation dependency is not recorded in the lockfile"),
     "DA012": ("warning", "Lockfile entry is no longer referenced"),
@@ -365,6 +367,8 @@ class Scanner:
                 text = seg.text
                 if is_command(text) and any(c.isspace() for c in text):
                     self.check_command(seg, None, False)
+                elif any(c.isspace() for c in text.strip()) and self.is_console_command(text):
+                    self.check_command(seg, None, False)
                 elif text.startswith("env:") and re.fullmatch(r"env:[A-Z_][A-Z0-9_]*", text):
                     self.check_env(seg.line, text[4:])
                 else:
@@ -615,6 +619,17 @@ class Scanner:
             return
         self.depend(resolved, line, explicit=directive)
 
+    def is_console_command(self, text: str) -> bool:
+        commands = split_shell(text)
+        if not commands:
+            return False
+        tokens = commands[0]
+        while tokens and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):
+            tokens = tokens[1:]
+        if len(tokens) >= 2 and tokens[:2] in (["uv", "run"], ["poetry", "run"], ["pipenv", "run"]):
+            tokens = tokens[2:]
+        return bool(tokens) and index_python(self.p).entry(tokens[0], self.fallback_dirs()) is not None
+
     def fallback_dirs(self) -> List[str]:
         dirs = [""]
         d = posixpath.dirname(self.doc.path)
@@ -635,6 +650,17 @@ class Scanner:
             self._clones = {}
         for original in split_shell(seg.text):
             tokens = list(original)
+            python_paths: List[str] = []
+            for prefix in tokens:
+                if prefix.startswith("PYTHONPATH="):
+                    for value in prefix.split("=", 1)[1].split(":"):
+                        if value and not placeholder(value) and not value.startswith(("/", "~")):
+                            normalized = normalize(cwd or "", value)
+                            if normalized is not None:
+                                python_paths.append(normalized)
+                if not (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", prefix)
+                        or prefix in ("sudo", "time", "exec", "command", "$", "env")):
+                    break
             while tokens and (
                 re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0])
                 or tokens[0] in ("sudo", "time", "exec", "command", "$", "env")
@@ -742,9 +768,18 @@ class Scanner:
             elif cmd in ("make", "gmake"):
                 self.check_make(seg, tokens, cwd)
             elif re.fullmatch(r"python(?:3(?:\.\d+)?)?|bash|sh|zsh|node|ruby|perl", cmd):
+                self._python_paths = python_paths
                 self.check_interpreter(seg, tokens, cwd)
             elif cmd.startswith("./") and seg.kind == "shell":
                 self.check_command_path(seg, cmd, cwd)
+                if cmd.endswith(".py"):
+                    resolved = self.resolve_loose(cmd, [cwd] if cwd is not None else self.fallback_dirs())
+                    if resolved and self.p.is_file(resolved):
+                        check_python(self, seg, "", tokens[1:], cwd, script=resolved)
+            else:
+                entry = index_python(self.p).entry(cmd, [cwd] if cwd is not None else self.fallback_dirs())
+                if entry is not None:
+                    check_python(self, seg, entry.module, tokens[1:], cwd, entry=entry)
         return cwd, unknown
 
     def check_command_path(self, seg: Segment, path: str, cwd: Optional[str]) -> None:
@@ -771,6 +806,9 @@ class Scanner:
             if arg in ("-", "-c", "-e", "--eval", "-p", "--print", "--version", "-V", "--help", "-h"):
                 return
             if arg == "-m":
+                if cmd.startswith("python") and i + 1 < len(args):
+                    check_python(self, seg, args[i + 1], args[i + 2:], cwd,
+                                 extra_paths=getattr(self, "_python_paths", []))
                 return
             if arg == "--":
                 i += 1
@@ -790,6 +828,10 @@ class Scanner:
             target = args[i]
             # Bare shell snippets such as "sh something" are still explicit script calls.
             self.check_command_path(seg, target, cwd)
+            if cmd.startswith("python") and target.endswith(".py") and not placeholder(target):
+                resolved = self.resolve_loose(target, [cwd] if cwd is not None else self.fallback_dirs())
+                if resolved and self.p.is_file(resolved):
+                    check_python(self, seg, "", args[i + 1:], cwd, script=resolved)
 
     def check_package(self, seg: Segment, tokens: List[str], cwd: Optional[str]) -> None:
         tool = tokens[0]

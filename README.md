@@ -146,9 +146,13 @@ doc-anchor check . --format prompt --fail-on never > review-prompt.txt
 | `npm run build`, `pnpm run test`, `yarn run build`, `bun run build` | The script exists in `package.json`. |
 | `make test`, `make -C web build` | The Make target exists, including targets from local includes. |
 | `python scripts/run.py`, `bash run.sh`, `node app.js`, `./run.sh` | The referenced script exists. |
+| `python -m package.module` | The local Python module exists and is runnable. Modules are found at the root, under `src/`, or through a relative `PYTHONPATH=` prefix. |
+| `mytool build --output file` | A local console command declared in `pyproject.toml` points to an existing module, and its long options exist. |
 | Inline code `env:DATABASE_URL` | The variable name occurs in non-Markdown project files. |
 
 Commands are read from inline code and from fenced blocks labeled `sh`, `bash`, `shell`, `zsh`, `console`, `terminal`, or similar. The checker follows `cd` within each block and understands `git clone` installation sequences. It skips placeholders such as `src/<name>.py` and `src/*.py`.
+
+For local Python scripts, modules, and console commands built with `argparse`, doc-anchor checks long options such as `--output`, including `--output=value`, Boolean optional flags, and abbreviations accepted by argparse. It follows local imports to find options and records those CLI files in the lockfile. External modules are skipped. Option checks are also skipped for dynamic parsers, parsers that accept unknown arguments, and CLIs built with other frameworks. Options are compared across all subcommands of the same CLI, so an option that exists only on a different subcommand is not reported.
 
 To reduce false positives, missing bare filenames such as `settings.yaml` are reported only with `--strict`. Inline paths may also match a unique path suffix, such as `client.py` referring to `src/api/client.py`. Markdown links themselves are resolved exactly. External URLs and links outside the selected root are skipped.
 
@@ -254,6 +258,7 @@ Locking and accepting refuse to proceed when selected documents contain broken-r
 | DA006 | error | Invalid source line reference |
 | DA007 | error | Environment variable not found |
 | DA008 | warning | Letter-case mismatch in a path |
+| DA009 | error | Unknown option for a documented Python command |
 | DA010 | error | Referenced source changed since approval |
 | DA011 | warning | New dependency is absent from the lockfile |
 | DA012 | warning | Lockfile entry is no longer used |
